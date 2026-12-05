@@ -97,6 +97,56 @@ flowchart TD
 | **COLD** | Excluded from prompt | Vector indexed in ChromaDB (`memory_embeddings`) + verbatim JSON blob | Zero prompt token cost; automatically promoted back to **HOT** on a Semantic Page Fault (`score > 0.40`). |
 | **ARCHIVE** | Excluded from prompt & search | Marked `ARCHIVE` in SQLite + ChromaDB metadata | Created via manual Force Evict or timeline isolation on rollback/branching; manually restorable. |
 
+### Repository Structure
+
+```text
+MemOSExact/
+├── backend/
+│   ├── api/                    # FastAPI routers (chat, memory, versions, settings, deps)
+│   ├── core/                   # pipeline, eviction_engine, memory_scorer, retriever,
+│   │                           # compressor, context_builder, version_manager, decision_logger
+│   ├── models/                 # SQLAlchemy ORM models (orm.py) & Pydantic schemas (schemas.py)
+│   ├── providers/              # ModelProvider ABC, GeminiProvider, OpenAIProvider, ProviderRegistry
+│   ├── storage/                # SQLite session/engine (db.py), ChromaDB (vector_store.py), BlobStore
+│   ├── config.py               # Centralized Settings & hyperparameters
+│   └── main.py                 # FastAPI app entrypoint & lifespan setup
+├── frontend/
+│   ├── src/
+│   │   ├── api/client.js       # Axios client for MemOS backend endpoints
+│   │   ├── components/         # ChatWindow, MemoryPanel, VersionHistory, ProviderBar, tierStyles
+│   │   ├── App.jsx             # Split-pane telemetry dashboard
+│   │   └── index.css           # Tailwind CSS v4 theme & dark zinc tokens
+│   ├── DESIGN.md               # Telemetry Console UI specification
+│   ├── package.json
+│   └── vite.config.js          # Vite dev proxy -> localhost:8000
+├── storage/                    # Runtime SQLite DB, ChromaDB persistence, JSON blobs, provider presets
+├── tests/                      # Offline unit & integration test suite (MockModelProvider)
+├── test_phase0.py              # Phase 0 foundation smoke test
+├── test_phase1.py              # Phase 1 30-turn paging & eviction simulation
+├── test_phase2.py              # Phase 2 Git-style branching & lossless rollback test
+├── test_phase3.py              # Phase 3 FastAPI TestClient end-to-end workflow
+└── requirements.txt
+```
+
+### Core REST Endpoints
+
+| Endpoint | Method | Purpose |
+|---|---|---|
+| `/health` | `GET` | Backend readiness check (`{"status": "ok", "phase": "3"}`) |
+| `/chat/message` | `POST` | Execute Steps 1–8 pipeline; returns reply, `token_stats`, `page_faults`, `decision_log`, and `version_id` |
+| `/memory/state` | `GET` | Inspect all memories with tier, composite score, breakdown, pin flag, and tier counts |
+| `/memory/{memory_id}/pin` | `POST` | Pin a memory to protect it from compression and eviction |
+| `/memory/{memory_id}/unpin` | `POST` | Remove pin protection so the memory participates normally in eviction |
+| `/memory/{memory_id}/evict` | `POST` | Manually force-evict a memory to `ARCHIVE` |
+| `/memory/{memory_id}/restore` | `POST` | Manually restore a `COLD` or `ARCHIVE` memory back to `HOT` |
+| `/memory/{memory_id}/expand` | `GET` | Retrieve original verbatim `raw_text` and cached `summary` from `BlobStore` |
+| `/versions` | `GET` | Fetch commit timeline (`branch_id`, `include_ancestors`) and branch heads |
+| `/versions/{version_id}` | `GET` | Inspect a single version manifest |
+| `/versions/{version_id}/rollback` | `POST` | Losslessly restore SQLite and ChromaDB state to `version_id` |
+| `/versions/{version_id}/branch` | `POST` | Fork a new isolated branch from `version_id` and switch to it |
+| `/settings/providers` | `GET`, `POST` | View or update Gemini/OpenAI-compatible provider configs and active target |
+| `/settings/providers/test` | `POST` | Verify API key validity and latency for the selected provider |
+
 ---
 
 ## 3. Hyperparameters & Tuning
@@ -160,59 +210,7 @@ All defaults live in the Pydantic `Settings` class (`backend/config.py`) and can
 
 ---
 
-## 5. Repository Structure & API Reference
-
-```text
-MemOSExact/
-├── backend/
-│   ├── api/                    # FastAPI routers (chat, memory, versions, settings, deps)
-│   ├── core/                   # pipeline, eviction_engine, memory_scorer, retriever,
-│   │                           # compressor, context_builder, version_manager, decision_logger
-│   ├── models/                 # SQLAlchemy ORM models (orm.py) & Pydantic schemas (schemas.py)
-│   ├── providers/              # ModelProvider ABC, GeminiProvider, OpenAIProvider, ProviderRegistry
-│   ├── storage/                # SQLite session/engine (db.py), ChromaDB (vector_store.py), BlobStore
-│   ├── config.py               # Centralized Settings & hyperparameters
-│   └── main.py                 # FastAPI app entrypoint & lifespan setup
-├── frontend/
-│   ├── src/
-│   │   ├── api/client.js       # Axios client for MemOS backend endpoints
-│   │   ├── components/         # ChatWindow, MemoryPanel, VersionHistory, ProviderBar, tierStyles
-│   │   ├── App.jsx             # Split-pane telemetry dashboard
-│   │   └── index.css           # Tailwind CSS v4 theme & dark zinc tokens
-│   ├── DESIGN.md               # Telemetry Console UI specification
-│   ├── package.json
-│   └── vite.config.js          # Vite dev proxy -> localhost:8000
-├── storage/                    # Runtime SQLite DB, ChromaDB persistence, JSON blobs, provider presets
-├── tests/                      # Offline unit & integration test suite (MockModelProvider)
-├── test_phase0.py              # Phase 0 foundation smoke test
-├── test_phase1.py              # Phase 1 30-turn paging & eviction simulation
-├── test_phase2.py              # Phase 2 Git-style branching & lossless rollback test
-├── test_phase3.py              # Phase 3 FastAPI TestClient end-to-end workflow
-└── requirements.txt
-```
-
-### Core REST Endpoints
-
-| Endpoint | Method | Purpose |
-|---|---|---|
-| `/health` | `GET` | Backend readiness check (`{"status": "ok", "phase": "3"}`) |
-| `/chat/message` | `POST` | Execute Steps 1–8 pipeline; returns reply, `token_stats`, `page_faults`, `decision_log`, and `version_id` |
-| `/memory/state` | `GET` | Inspect all memories with tier, composite score, breakdown, pin flag, and tier counts |
-| `/memory/{memory_id}/pin` | `POST` | Pin a memory to protect it from compression and eviction |
-| `/memory/{memory_id}/unpin` | `POST` | Remove pin protection so the memory participates normally in eviction |
-| `/memory/{memory_id}/evict` | `POST` | Manually force-evict a memory to `ARCHIVE` |
-| `/memory/{memory_id}/restore` | `POST` | Manually restore a `COLD` or `ARCHIVE` memory back to `HOT` |
-| `/memory/{memory_id}/expand` | `GET` | Retrieve original verbatim `raw_text` and cached `summary` from `BlobStore` |
-| `/versions` | `GET` | Fetch commit timeline (`branch_id`, `include_ancestors`) and branch heads |
-| `/versions/{version_id}` | `GET` | Inspect a single version manifest |
-| `/versions/{version_id}/rollback` | `POST` | Losslessly restore SQLite and ChromaDB state to `version_id` |
-| `/versions/{version_id}/branch` | `POST` | Fork a new isolated branch from `version_id` and switch to it |
-| `/settings/providers` | `GET`, `POST` | View or update Gemini/OpenAI-compatible provider configs and active target |
-| `/settings/providers/test` | `POST` | Verify API key validity and latency for the selected provider |
-
----
-
-## 6. Installation & Setup
+## 5. Installation & Setup
 
 ### Prerequisites
 - **Python 3.11+**
@@ -272,15 +270,26 @@ MemOS does not require a `.env` file to start up. You can manage all LLM credent
 
 *(Optional: For containerized deployments or power users, MemOS still supports a standard `.env` file in the root directory to securely inject `GEMINI_API_KEY` or `OPENAI_API_KEY` default values.)*
 
-### 5. Run the Offline Verification Suite
+---
 
-All unit and phase-level integration tests run deterministically offline via `MockModelProvider` (no external LLM API key required):
+## 6. Testing & Verification
+
+MemOS includes a fully offline test suite powered by `MockModelProvider` (`tests/conftest.py`), allowing developers to verify the entire memory lifecycle deterministically without external API keys or incurring API costs.
+
+- **Phase 0 (`test_phase0.py`):** Foundation smoke test verifying basic backend connectivity and ORM health.
+- **Phase 1 (`test_phase1.py`):** 30-turn simulation stressing Semantic LRU paging, eviction, and the 2,048-token budget.
+- **Phase 2 (`test_phase2.py`):** Git-style branching and lossless rollback verification.
+- **Phase 3 (`test_phase3.py`):** End-to-end workflow validation using the FastAPI `TestClient`.
+- **Unit Tests (`tests/`):** Granular validation of compression, context building, eviction logic, semantic retrieval, and version management.
 
 ```bash
-# Run the full pytest suite (unit tests + Phase 1–3 simulations)
+# Run the full offline test suite (unit tests + Phase 1–3 suites)
 pytest
 
-# Run the Phase 0 foundation verification script
+# Run an individual phase script directly
+python test_phase1.py
+
+# Run the standalone Phase 0 foundation smoke test
 python test_phase0.py
 ```
 
