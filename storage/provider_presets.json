@@ -1,0 +1,19 @@
+{
+  "gemini": {
+    "model": "gemini-3.5-flash-lite",
+    "embedding_model": "gemini-embedding-001"
+  },
+  "openai_profiles": [
+    {
+      "id": "openai",
+      "label": "OpenAI",
+      "base_url": "https://api.openai.com/v1",
+      "model": "gpt-4o-mini",
+      "embedding_model": "text-embedding-3-small"
+    }
+  ],
+  "active_target": {
+    "provider_type": "gemini",
+    "profile_id": null
+  }
+}

@@ -1,0 +1,21 @@
+# Environment & API keys
+.env
+.env.*
+
+# Local runtime databases, ChromaDB vectors & JSON blobs
+storage/*.db
+storage/*.sqlite*
+storage/chroma/
+storage/blobs/*
+!storage/blobs/.gitkeep
+
+# Python cache & test artifacts
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+
+# React / Vite frontend (for Phase 4)
+frontend/node_modules/
+frontend/dist/
