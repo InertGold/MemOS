@@ -111,9 +111,9 @@ $$\text{Score}(m, q) = w_1 \cdot \text{Recency}(m) + w_2 \cdot \text{Frequency}(
 
 Where each component is computed in [`score_memory`](backend/core/memory_scorer.py):
 
-- **Recency:** $\text{Recency}(m) = \dfrac{1}{1 + \max(0,\, t_{\text{current}} - t_{\text{last\_access}})}$ — smooth hyperbolic decay across conversation turns.
-- **Frequency:** $\text{Frequency}(m) = \min\!\left(\dfrac{\text{access\_count}}{\text{MAX\_FREQ}},\, 1.0\right)$ — saturating access counter capped at `MAX_FREQ = 8`.
-- **Semantic Relevance:** $\text{Relevance}(m, q) = \text{clamp}(\cos(\mathbf{e}_m, \mathbf{e}_q),\, 0.0,\, 1.0)$ — cosine similarity between the memory embedding and current user query embedding (converted from ChromaDB cosine distance via $1 - d$ during retrieval).
+- **Recency:** $\text{Recency}(m) = \frac{1}{1 + \max(0, t_{current} - t_{lastAccess})}$ — smooth hyperbolic decay across conversation turns.
+- **Frequency:** $\text{Frequency}(m) = \min(\frac{accessCount}{MAXFREQ}, 1.0)$ — saturating access counter capped at `MAX_FREQ = 8`.
+- **Semantic Relevance:** $\text{Relevance}(m, q) = \text{clamp}(\cos(e_m, e_q), 0.0, 1.0)$ — cosine similarity between the memory and query embeddings.
 - **Pin Bonus:** $\text{PinBonus}(m) = 1.0$ if user-pinned else $0.0$ — adds `w4` to live ranking and triggers a **hard eviction/compression bypass** inside `run_eviction_pass` (raising `PinnedBudgetExceededError` / HTTP `409` only if pinned memories alone exceed the token budget).
 
 ### Tuned Default Constants
